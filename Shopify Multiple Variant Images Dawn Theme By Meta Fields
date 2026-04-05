@@ -1,0 +1,464 @@
+1st Method:
+=========
+
+
+<div class="product-gallery">
+
+  {% for variant in product.variants %}
+    {% if variant.metafields.custom.variant_images.value != blank %}
+      {% for image in variant.metafields.custom.variant_images.value %}
+        <div 
+          class="variant-image"
+          data-variant-id="{{ variant.id }}"
+          style="display:none;"
+        >
+          <img src="{{ image | image_url: width: 1200 }}" alt="{{ variant.title }}">
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endfor %}
+
+</div>
+
+<!-- VARIANT OPTIONS -->
+<div class="variant-options">
+  {% for option in product.options_with_values %}
+    <div class="variant-group" data-option-index="{{ forloop.index0 }}">
+      <p>{{ option.name }}</p>
+
+      {% assign option_name = option.name | downcase %}
+
+      {% if option_name contains 'color' %}
+        <!-- COLOR = RADIO -->
+        <div class="variant-radios">
+          {% for value in option.values %}
+            <label class="variant-radio">
+              <input
+                type="radio"
+                name="option-{{ forloop.parentloop.index0 }}"
+                value="{{ value }}"
+                {% if forloop.first %}checked{% endif %}
+              >
+              <span>{{ value }}</span>
+            </label>
+          {% endfor %}
+        </div>
+
+      {% elsif option_name contains 'size' %}
+        <!-- SIZE = DROPDOWN -->
+        <select class="variant-select" name="option-{{ forloop.index0 }}">
+          {% for value in option.values %}
+            <option value="{{ value }}">{{ value }}</option>
+          {% endfor %}
+        </select>
+
+      {% else %}
+        <!-- DEFAULT (radio fallback) -->
+        <div class="variant-radios">
+          {% for value in option.values %}
+            <label class="variant-radio">
+              <input
+                type="radio"
+                name="option-{{ forloop.parentloop.index0 }}"
+                value="{{ value }}"
+                {% if forloop.first %}checked{% endif %}
+              >
+              <span>{{ value }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+    </div>
+  {% endfor %}
+</div>
+
+
+
+<script type="application/json" id="variant-data">
+  {{ product.variants | json }}
+</script>
+
+<script type="application/json" id="variant-images">
+{
+  {% for variant in product.variants %}
+    "{{ variant.id }}": [
+      {% for image in variant.metafields.custom.variant_images.value %}
+        "{{ image | image_url: width:1200 }}"{% unless forloop.last %},{% endunless %}
+      {% endfor %}
+    ]{% unless forloop.last %},{% endunless %}
+  {% endfor %}
+}
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+  const variants = JSON.parse(document.getElementById('variant-data').textContent);
+
+  // ✅ GET SELECTED OPTIONS
+  function getSelectedOptions() {
+    return [...document.querySelectorAll('.variant-group')].map(group => {
+
+      const radio = group.querySelector('input:checked');
+      if (radio) return radio.value;
+
+      const select = group.querySelector('select');
+      if (select) return select.value;
+
+      return null;
+    });
+  }
+
+  // ✅ FIND VARIANT
+  function findVariant(options) {
+    return variants.find(v =>
+      v.options.every((opt, i) => opt === options[i])
+    );
+  }
+
+  // ✅ SHOW ONLY MATCHED VARIANT IMAGES
+  function showVariantImages(variantId) {
+    document.querySelectorAll('.variant-image').forEach(img => {
+      if (img.dataset.variantId == variantId) {
+        img.style.display = 'block';
+      } else {
+        img.style.display = 'none';
+      }
+    });
+  }
+
+  // ✅ UPDATE URL
+  function updateURL(variantId) {
+    const url = new URL(window.location);
+    url.searchParams.set('variant', variantId);
+    history.replaceState({}, '', url);
+  }
+
+  // ✅ ON CHANGE
+  function onVariantChange() {
+    const options = getSelectedOptions();
+    const variant = findVariant(options);
+
+    if (!variant) return;
+
+    showVariantImages(variant.id);
+    updateURL(variant.id);
+  }
+
+  // ✅ EVENTS
+  document.querySelectorAll('.variant-options input, .variant-options select')
+    .forEach(el => el.addEventListener('change', onVariantChange));
+
+  // ✅ INIT FROM URL
+  function initVariantFromURL() {
+    const params = new URLSearchParams(window.location.search);
+    const variantId = params.get('variant');
+
+    if (!variantId) return;
+
+    const variant = variants.find(v => v.id == variantId);
+    if (!variant) return;
+
+    variant.options.forEach((value, index) => {
+      const group = document.querySelector(`.variant-group[data-option-index="${index}"]`);
+      if (!group) return;
+
+      const radio = group.querySelector(`input[value="${value}"]`);
+      if (radio) radio.checked = true;
+
+      const select = group.querySelector('select');
+      if (select) select.value = value;
+    });
+  }
+
+  // INIT
+  initVariantFromURL();
+  onVariantChange();
+
+});
+</script>
+
+Another Js:
+=========
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+  var product = {{ product | json }};
+
+  // ✅ GET SELECTED OPTIONS (radio + select)
+  function getSelectedOptions() {
+    let selected = [];
+
+    document.querySelectorAll('.variant-group').forEach(group => {
+
+      const radio = group.querySelector('input[type="radio"]:checked');
+      if (radio) {
+        selected.push(radio.value);
+        return;
+      }
+
+      const select = group.querySelector('select');
+      if (select) {
+        selected.push(select.value);
+        return;
+      }
+
+    });
+
+    return selected;
+  }
+
+
+
+  // ✅ FIND MATCHED VARIANT 
+  function findVariant(selectedOptions) {
+    return product.variants.find(variant => {
+      return variant.options.every((opt, i) => opt === selectedOptions[i]);
+    });
+  }
+
+  // ✅ SHOW IMAGES (MY LOGIC APPLIED HERE 🔥)
+  function showVariantImages(variantId) {
+
+    document.querySelectorAll('.variant-image').forEach(img => {
+
+      if (img.dataset.variantId == variantId) {
+        img.style.display = 'block';
+      } else {
+        img.style.display = 'none';
+      }
+
+    });
+
+  }
+
+  // ✅ MAIN CHANGE HANDLER
+  function onChange() {
+
+    const selectedOptions = getSelectedOptions();
+    const matchedVariant = findVariant(selectedOptions);
+
+    if (!matchedVariant) return;
+
+    // 🔥 YOUR CONDITION BLOCK (UPDATED WITH VARIANT ID)
+    if (matchedVariant.id) {
+
+      // hide all
+      document.querySelectorAll('.variant-image').forEach(img => {
+        img.style.display = 'none';
+      });
+
+      // show only matched
+      document.querySelectorAll(`.variant-image[data-variant-id="${matchedVariant.id}"]`)
+        .forEach(img => {
+          img.style.display = 'block';
+        });
+
+    } else {
+      // fallback show all
+      document.querySelectorAll('.variant-image').forEach(img => {
+        img.style.display = 'block';
+      });
+    }
+
+  }
+
+  // ✅ EVENTS (radio + select)
+  document.querySelectorAll('.variant-group input, .variant-group select')
+    .forEach(el => el.addEventListener('change', onChange));
+
+  // ✅ INIT
+  onChange();
+
+});
+</script>
+
+
+
+
+
+{% comment %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+  const variants = JSON.parse(document.getElementById('variant-data').textContent);
+
+  // ✅ GET SELECTED OPTIONS (RADIO ONLY)
+  function getSelectedOptions() {
+    return [...document.querySelectorAll('.variant-group')].map(group => {
+      const checked = group.querySelector('input:checked');
+      return checked ? checked.value : null;
+    });
+  }
+
+  // ✅ FIND VARIANT
+  function findVariant(options) {
+    return variants.find(v =>
+      v.options.every((opt, i) => opt === options[i])
+    );
+  }
+
+  // ✅ SHOW ONLY MATCHED VARIANT IMAGES
+  function showVariantImages(variantId) {
+    document.querySelectorAll('.variant-image').forEach(el => {
+
+      if (el.dataset.variantId == variantId) {
+        el.style.display = 'block';
+      } else {
+        el.style.display = 'none';
+      }
+
+    });
+  }
+
+  // ✅ UPDATE URL
+  function updateURL(variantId) {
+    const url = new URL(window.location);
+    url.searchParams.set('variant', variantId);
+    history.replaceState({}, '', url);
+  }
+
+  // ✅ ON VARIANT CHANGE
+  function onVariantChange() {
+    const options = getSelectedOptions();
+    const variant = findVariant(options);
+
+    if (!variant) return;
+
+    showVariantImages(variant.id);
+    updateURL(variant.id);
+  }
+
+  // ✅ EVENTS (ONLY RADIO)
+  document.querySelectorAll('.variant-options input[type="radio"]')
+    .forEach(input => input.addEventListener('change', onVariantChange));
+
+  // ✅ INIT FROM URL
+  function initVariantFromURL() {
+    const params = new URLSearchParams(window.location.search);
+    const variantId = params.get('variant');
+
+    if (!variantId) return;
+
+    const variant = variants.find(v => v.id == variantId);
+    if (!variant) return;
+
+    variant.options.forEach((value, index) => {
+      const group = document.querySelector(`.variant-group[data-option-index="${index}"]`);
+      if (!group) return;
+
+      const radio = group.querySelector(`input[value="${value}"]`);
+      if (radio) radio.checked = true;
+    });
+  }
+
+  // ✅ INIT
+  initVariantFromURL();
+  onVariantChange();
+
+});
+</script>
+
+
+  
+
+
+
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+
+  const variants = JSON.parse(document.getElementById('variant-data').textContent);
+
+  // ✅ GET SELECTED OPTIONS
+  function getSelectedOptions() {
+    return [...document.querySelectorAll('.variant-group')].map(group => {
+
+      const radio = group.querySelector('input:checked');
+      if (radio) return radio.value;
+
+      const select = group.querySelector('select');
+      if (select) return select.value;
+
+      return null;
+    });
+  }
+
+  // ✅ FIND VARIANT
+  function findVariant(options) {
+    return variants.find(v =>
+      v.options.every((opt, i) => opt === options[i])
+    );
+  }
+
+  // ✅ SHOW ONLY MATCHED VARIANT IMAGES
+  function showVariantImages(variantId) {
+    document.querySelectorAll('.variant-image').forEach(img => {
+      if (img.dataset.variantId == variantId) {
+        img.style.display = 'block';
+      } else {
+        img.style.display = 'none';
+      }
+    });
+  }
+
+  // ✅ UPDATE URL
+  function updateURL(variantId) {
+    const url = new URL(window.location);
+    url.searchParams.set('variant', variantId);
+    history.replaceState({}, '', url);
+  }
+
+  // ✅ ON CHANGE
+  function onVariantChange() {
+    const options = getSelectedOptions();
+    const variant = findVariant(options);
+
+    if (!variant) return;
+
+    showVariantImages(variant.id);
+    updateURL(variant.id);
+  }
+
+  // ✅ EVENTS
+  document.querySelectorAll('.variant-options input, .variant-options select')
+    .forEach(el => el.addEventListener('change', onVariantChange));
+
+  // ✅ INIT FROM URL
+  function initVariantFromURL() {
+    const params = new URLSearchParams(window.location.search);
+    const variantId = params.get('variant');
+
+    if (!variantId) return;
+
+    const variant = variants.find(v => v.id == variantId);
+    if (!variant) return;
+
+    variant.options.forEach((value, index) => {
+      const group = document.querySelector(`.variant-group[data-option-index="${index}"]`);
+      if (!group) return;
+
+      const radio = group.querySelector(`input[value="${value}"]`);
+      if (radio) radio.checked = true;
+
+      const select = group.querySelector('select');
+      if (select) select.value = value;
+    });
+  }
+
+  // INIT
+  initVariantFromURL();
+  onVariantChange();
+
+});
+</script>
+
+{% endcomment %}
+
+
+
+
+
+
+
